@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RM Copilot — OPC Demo</title>
+<style>
+  :root{
+    --navy:#0F1B3D; --navy2:#1A2B5C; --navy3:#223468;
+    --teal:#00C2A8; --teal-dim:rgba(0,194,168,.14);
+    --ice:#C8DCF5; --muted:#8CA0C8; --gold:#F5B547; --gold-dim:rgba(245,181,71,.14);
+    --ok:#3DDC97; --warn:#F5B547; --line:rgba(140,160,200,.18);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--navy); color:var(--ice);
+    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+    min-height:100vh; padding:20px 22px 40px;
+    background-image:radial-gradient(ellipse 900px 500px at 85% -10%, rgba(26,43,92,.9), transparent 60%);
+  }
+  .serif{font-family:Georgia,Cambria,"Times New Roman",serif}
+  .mono{font-family:Consolas,Menlo,"Courier New",monospace}
+
+  /* ── top bar ─────────────────────────── */
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .dot{width:34px;height:34px;border-radius:50%;background:var(--teal);display:grid;place-items:center;font-size:17px}
+  .brand h1{font-size:19px;color:#fff;font-weight:700;letter-spacing:.2px}
+  .brand h1 em{color:var(--teal);font-style:normal}
+  .badge{font-size:10.5px;letter-spacing:1.5px;color:var(--gold);border:1px solid var(--gold);
+    border-radius:99px;padding:4px 11px;font-weight:600}
+  .scoreboard{margin-left:auto;display:flex;gap:10px}
+  .score{background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:7px 14px;text-align:center;min-width:104px}
+  .score b{display:block;font-size:19px;color:#fff;font-variant-numeric:tabular-nums}
+  .score span{font-size:10px;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
+  .score.saved b{color:var(--teal)}
+
+  /* ── layout ──────────────────────────── */
+  .wrap{display:grid;grid-template-columns:295px 1fr;gap:16px;max-width:1280px;margin:0 auto}
+  @media(max-width:880px){.wrap{grid-template-columns:1fr}}
+
+  /* ── client dossier ──────────────────── */
+  .dossier{background:var(--navy2);border:1px solid var(--line);border-radius:14px;padding:18px;height:fit-content}
+  .dossier .eyebrow{font-size:10px;letter-spacing:1.6px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+  .dossier h2{font-size:19px;color:#fff;margin-bottom:2px}
+  .dossier .uen{font-size:11px;color:var(--muted);margin-bottom:14px}
+  .kv{display:flex;justify-content:space-between;font-size:12.5px;padding:7px 0;border-top:1px dashed var(--line)}
+  .kv b{color:#fff;font-weight:600;text-align:right}
+  .req{margin-top:14px;background:var(--teal-dim);border:1px solid rgba(0,194,168,.35);border-radius:10px;padding:11px 12px;font-size:12.5px;line-height:1.45}
+  .req b{color:var(--teal)}
+  .orchestrate{margin-top:16px;width:100%;border:none;border-radius:11px;padding:13px;
+    background:var(--teal);color:var(--navy);font-size:14.5px;font-weight:700;cursor:pointer;
+    transition:transform .12s ease, box-shadow .12s ease}
+  .orchestrate:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 22px rgba(0,194,168,.35)}
+  .orchestrate:disabled{opacity:.45;cursor:default}
+  .reset{margin-top:8px;width:100%;background:none;border:1px solid var(--line);color:var(--muted);
+    border-radius:11px;padding:9px;font-size:12px;cursor:pointer}
+  .reset:hover{color:var(--ice);border-color:var(--muted)}
+  .legend{margin-top:16px;font-size:11px;color:var(--muted);line-height:1.7}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+
+  /* ── agent grid ──────────────────────── */
+  .agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:13px;align-content:start}
+  .agent{background:var(--navy2);border:1px solid var(--line);border-radius:14px;padding:15px;
+    display:flex;flex-direction:column;transition:border-color .25s ease, box-shadow .25s ease}
+  .agent.working{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal),0 8px 30px rgba(0,194,168,.18)}
+  .agent.done{border-color:rgba(0,194,168,.45)}
+  .agent-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .agent-ico{width:34px;height:34px;border-radius:50%;background:var(--navy3);display:grid;place-items:center;font-size:15px;flex-shrink:0}
+  .agent.working .agent-ico,.agent.done .agent-ico{background:var(--teal);color:var(--navy)}
+  .agent-head h3{font-size:14.5px;color:#fff}
+  .agent-head p{font-size:10.5px;color:var(--muted)}
+  .status{margin-left:auto;font-size:9.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .status.working{color:var(--teal)}
+  .status.working::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);
+    margin-left:5px;animation:pulse 1s infinite}
+  .status.done{color:var(--ok)}
+  @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+  .agent-desc{font-size:11.5px;color:var(--muted);line-height:1.5;margin:6px 0 12px}
+  .run{border:1px solid var(--teal);background:none;color:var(--teal);border-radius:9px;padding:8px;
+    font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s}
+  .run:hover:not(:disabled){background:var(--teal-dim)}
+  .run:disabled{opacity:.35;cursor:default}
+  .out{display:none;margin-top:12px;background:var(--navy);border:1px solid var(--line);border-radius:10px;
+    padding:12px;font-size:11.5px;line-height:1.65;white-space:pre-wrap;color:var(--ice);min-height:60px}
+  .out .ok{color:var(--ok)} .out .warn{color:var(--warn)} .out .hl{color:var(--teal);font-weight:600}
+  .caret{display:inline-block;width:7px;height:13px;background:var(--teal);vertical-align:-2px;animation:pulse .8s infinite}
+
+  /* human-in-the-loop */
+  .approve{display:none;margin-top:10px;border:1px solid var(--gold);background:var(--gold-dim);color:var(--gold);
+    border-radius:9px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;width:100%}
+  .approve:hover{background:rgba(245,181,71,.25)}
+  .approve.approved{border-color:var(--ok);background:rgba(61,220,151,.12);color:var(--ok);cursor:default}
+
+  footer{max-width:1280px;margin:22px auto 0;font-size:10.5px;color:var(--muted);text-align:center}
+  @media(prefers-reduced-motion:reduce){.status.working::after,.caret{animation:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="dot">🤖</div>
+    <h1 class="serif">RM Copilot <em>· one banker, five agents</em></h1>
+  </div>
+  <span class="badge">DEMO · SIMULATED DATA</span>
+  <div class="scoreboard">
+    <div class="score"><b id="scTasks">0</b><span>tasks done</span></div>
+    <div class="score saved"><b id="scSaved">0 min</b><span>RM time saved</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- client dossier -->
+  <aside class="dossier">
+    <div class="eyebrow">Client file</div>
+    <h2 class="serif">Meridian Foods Pte Ltd</h2>
+    <div class="uen">UEN 202612345K · Fictional client</div>
+    <div class="kv"><span>Industry</span><b>F&amp;B distribution</b></div>
+    <div class="kv"><span>Revenue (FY25)</span><b>SGD 8.2M</b></div>
+    <div class="kv"><span>Relationship since</span><b>2022</b></div>
+    <div class="kv"><span>Existing facilities</span><b>SGD 300K trade line</b></div>
+    <div class="req"><b>New request:</b> SGD 500K working-capital line to fund a supermarket-chain contract starting Q3.</div>
+    <button class="orchestrate" id="runAll">▶ Run all 5 agents</button>
+    <button class="reset" id="reset">Reset demo</button>
+    <div class="legend">
+      <div><i style="background:var(--teal)"></i>Teal = agents executing</div>
+      <div><i style="background:var(--gold)"></i>Gold = human decision required</div>
+    </div>
+  </aside>
+
+  <!-- agent grid -->
+  <main class="agents" id="agents"></main>
+</div>
+
+<footer>All names, figures and outputs are fictional and generated for demonstration. In production, every agent runs behind the Agent Security Gateway with full audit logging.</footer>
+
+<script>
+const AGENTS = [
+  {
+    id:"dil", icon:"🔍", name:"Diligence Agent", role:"Research & screening", mins:45,
+    desc:"Aggregates registry, credit, news & financials into a client profile with alerts.",
+    out:[
+      ["hl","CLIENT PROFILE — compiled in 14s\n"],
+      ["t","ACRA status: "],["ok","Live ✓"],["t","  ·  Incorporated 2019\n"],
+      ["t","Revenue trend: 8.2M ▲ +18% YoY  ·  DSCR 1.8x\n"],
+      ["t","Bureau score: BB+  ·  No litigation found\n"],
+      ["t","News sentiment (90d): "],["ok","Positive"],["t"," — won regional distribution award\n"],
+      ["warn","⚠ 1 flag: customer concentration — top buyer = 34% of revenue.\n"],
+      ["t","Suggested mitigant: assignment of receivables on the new contract."]
+    ]
+  },
+  {
+    id:"dra", icon:"✍️", name:"Drafting Agent", role:"Documents & memos", mins:60, hitl:true,
+    desc:"First drafts of credit memos, post-loan reviews and pitch materials in one click.",
+    out:[
+      ["hl","CREDIT MEMO — DRAFT v1\n"],
+      ["t","Facility: SGD 500K revolving WC line, 12m\n"],
+      ["t","Purpose: inventory & receivables for new supermarket contract\n"],
+      ["t","Pricing: 3M SORA + 2.10%  ·  Security: receivables assignment\n"],
+      ["t","Repayment: from contract collections, 60-day cycle\n"],
+      ["t","Key risk: buyer concentration → mitigated by assignment + 10% cash margin\n"],
+      ["hl","Recommendation: APPROVE with conditions."],
+      ["t","\nDraft complete — routed to RM for review."]
+    ]
+  },
+  {
+    id:"svc", icon:"💬", name:"Service Agent", role:"Client coverage 24/7", mins:30,
+    desc:"Answers client queries round the clock; escalates complex cases with full context.",
+    out:[
+      ["hl","OVERNIGHT LOG — 3 queries handled\n"],
+      ["t","23:41  FX: quoted indicative USD/SGD for supplier payment "],["ok","✓\n"],
+      ["t","01:07  Trade: explained LC document checklist "],["ok","✓\n"],
+      ["t","06:54  GIRO: guided payroll GIRO setup "],["ok","✓\n"],
+      ["warn","07:30  Escalated: client asked about 5-year term loan —\n"],
+      ["t","        full conversation + suggested talking points attached for you."]
+    ]
+  },
+  {
+    id:"cmp", icon:"⚖️", name:"Compliance Agent", role:"Checks & guardrails", mins:25,
+    desc:"Screens documents and workflows in real time; flags anything before it becomes a finding.",
+    out:[
+      ["hl","PRE-SUBMISSION CHECKS\n"],
+      ["t","AML / sanctions screening (client + directors): "],["ok","Clear ✓\n"],
+      ["t","Adverse media re-scan: "],["ok","Clear ✓\n"],
+      ["t","Call report for last meeting: "],["ok","Filed ✓\n"],
+      ["warn","⚠ KYC periodic refresh due in 45 days — task auto-created\n"],
+      ["t","Memo language check: no non-compliant commitments detected."]
+    ]
+  },
+  {
+    id:"pip", icon:"📈", name:"Pipeline Agent", role:"Portfolio & next steps", mins:20,
+    desc:"Ranks opportunities across the portfolio and plans the calendar around them.",
+    out:[
+      ["hl","NEXT BEST ACTIONS — Meridian Foods\n"],
+      ["t","1. FX forward programme   score "],["hl","87"],["t","  (USD payables rising)\n"],
+      ["t","2. Trade financing upsize  score "],["hl","74"],["t","  (new contract volumes)\n"],
+      ["t","3. Corporate cards         score "],["hl","61"],["t","  (12 staff, manual claims)\n"],
+      ["t","Calendar: review meeting proposed "],["ok","Thu 10:00"],["t"," — invite drafted."]
+    ]
+  }
+];
+
+const grid = document.getElementById("agents");
+const scTasks = document.getElementById("scTasks");
+const scSaved = document.getElementById("scSaved");
+const runAllBtn = document.getElementById("runAll");
+let tasks = 0, saved = 0;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+AGENTS.forEach(a=>{
+  const el = document.createElement("section");
+  el.className = "agent"; el.id = "ag-"+a.id;
+  el.innerHTML = `
+    <div class="agent-head">
+      <div class="agent-ico">${a.icon}</div>
+      <div><h3 class="serif">${a.name}</h3><p>${a.role}</p></div>
+      <span class="status" data-s>idle</span>
+    </div>
+    <p class="agent-desc">${a.desc}</p>
+    <button class="run" data-run>Run agent</button>
+    <div class="out mono" data-out></div>
+    ${a.hitl ? '<button class="approve" data-approve>● Awaiting RM approval — review &amp; approve memo</button>' : ''}`;
+  grid.appendChild(el);
+  el.querySelector("[data-run]").onclick = ()=>runAgent(a, el);
+  const ap = el.querySelector("[data-approve]");
+  if(ap) ap.onclick = ()=>{
+    if(ap.classList.contains("approved")) return;
+    ap.classList.add("approved");
+    ap.innerHTML = "✓ Approved by RM — submitted to credit";
+  };
+});
+
+function runAgent(a, el){
+  return new Promise(res=>{
+    const btn = el.querySelector("[data-run]");
+    const st  = el.querySelector("[data-s]");
+    const out = el.querySelector("[data-out]");
+    if(btn.disabled) return res();
+    btn.disabled = true;
+    el.classList.add("working");
+    st.textContent = "working"; st.className = "status working";
+    out.style.display = "block";
+    out.innerHTML = '<span class="caret"></span>';
+
+    // build segments
+    const segs = a.out.map(([cls,txt])=>({cls:cls==="t"?null:cls, txt}));
+    let si=0, ci=0;
+    out.innerHTML = ""; 
+    const caret = document.createElement("span"); caret.className="caret";
+    out.appendChild(caret);
+    let cur = null;
+
+    function step(){
+      if(si >= segs.length){ return finish(); }
+      const seg = segs[si];
+      if(!cur){
+        cur = seg.cls ? Object.assign(document.createElement("span"),{className:seg.cls}) : document.createTextNode("");
+        out.insertBefore(cur, caret);
+      }
+      const add = reduced ? seg.txt.length : Math.max(1, Math.round(Math.random()*3));
+      const chunk = seg.txt.slice(ci, ci+add);
+      if(cur.nodeType===3) cur.textContent += chunk; else cur.textContent += chunk;
+      ci += add;
+      if(ci >= seg.txt.length){ si++; ci=0; cur=null; }
+      setTimeout(step, reduced ? 0 : 12);
+    }
+    function finish(){
+      caret.remove();
+      el.classList.remove("working"); el.classList.add("done");
+      st.textContent = "done"; st.className = "status done";
+      btn.textContent = "Completed";
+      tasks++; saved += a.mins;
+      scTasks.textContent = tasks;
+      scSaved.textContent = saved >= 60 ? (saved/60).toFixed(1).replace(/\.0$/,"")+" hrs" : saved+" min";
+      const ap = el.querySelector("[data-approve]");
+      if(ap) ap.style.display = "block";
+      res();
+    }
+    setTimeout(step, reduced?0:300);
+  });
+}
+
+runAllBtn.onclick = async ()=>{
+  runAllBtn.disabled = true;
+  runAllBtn.textContent = "Orchestrating…";
+  // staggered parallel launch — the "army" moment
+  const runs = AGENTS.map((a,i)=> new Promise(r=>setTimeout(()=> runAgent(a, document.getElementById("ag-"+a.id)).then(r), i*450)));
+  await Promise.all(runs);
+  runAllBtn.textContent = "✓ All agents complete — over to you";
+};
+
+document.getElementById("reset").onclick = ()=>location.reload();
+</script>
+</body>
+</html>
