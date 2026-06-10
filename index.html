@@ -92,6 +92,43 @@
   .approve:hover{background:rgba(245,181,71,.25)}
   .approve.approved{border-color:var(--ok);background:rgba(61,220,151,.12);color:var(--ok);cursor:default}
 
+  /* ── time comparison banner ──────────────── */
+  .timebox{
+    max-width:1280px;margin:0 auto 16px;
+    background:var(--navy2);border:1px solid var(--line);border-radius:14px;
+    padding:18px 22px;display:none;
+  }
+  .timebox.visible{display:block;animation:fadeIn .4s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .timebox .tb-title{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+  .tb-row{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+  .tb-row:last-child{margin-bottom:0}
+  .tb-label{width:138px;flex-shrink:0}
+  .tb-label b{display:block;font-size:14px;color:#fff}
+  .tb-label span{font-size:11px;color:var(--muted)}
+  .tb-track{flex:1;height:30px;background:rgba(255,255,255,.04);border-radius:99px;overflow:hidden;position:relative}
+  .tb-bar{height:100%;border-radius:99px;width:0%;position:relative}
+  .tb-bar.human{background:linear-gradient(90deg,#8B2012,#E07060)}
+  .tb-bar.ai{background:linear-gradient(90deg,#0E8C7F,var(--teal),#5EEAD4)}
+  .tb-bar-label{
+    position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    font-size:11.5px;font-weight:700;color:#fff;white-space:nowrap;
+    opacity:0;transition:opacity .4s .1s
+  }
+  .tb-bar-label.vis{opacity:1}
+  .tb-time{width:72px;flex-shrink:0;text-align:right;font-size:14px;font-weight:700;
+    color:var(--muted);font-variant-numeric:tabular-nums;transition:color .3s}
+  .tb-time.lit-human{color:#E07060}
+  .tb-time.lit-ai{color:var(--teal)}
+  .tb-vs{
+    margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);
+    text-align:center;font-size:13px;color:var(--ice);
+    opacity:0;transition:opacity .6s;
+  }
+  .tb-vs.vis{opacity:1}
+  .tb-vs b{color:var(--teal);font-size:15px}
+  .tb-vs em{color:#E07060;font-style:normal}
+
   footer{max-width:1280px;margin:22px auto 0;font-size:10.5px;color:var(--muted);text-align:center}
   @media(prefers-reduced-motion:reduce){.status.working::after,.caret{animation:none}}
 </style>
@@ -109,6 +146,32 @@
     <div class="score saved"><b id="scSaved">0 min</b><span>RM time saved</span></div>
   </div>
 </header>
+
+<!-- time comparison -->
+<div class="timebox" id="timebox">
+  <div class="tb-title">⏱ Time comparison — same task, same client</div>
+  <div class="tb-row">
+    <div class="tb-label"><b>Traditional RM</b><span>manual process</span></div>
+    <div class="tb-track">
+      <div class="tb-bar human" id="barHuman">
+        <span class="tb-bar-label" id="lblHuman">Researching · Drafting · Checking · Filing…</span>
+      </div>
+    </div>
+    <div class="tb-time" id="timeHuman">3 hrs</div>
+  </div>
+  <div class="tb-row">
+    <div class="tb-label"><b>RM + AI Copilot</b><span>5 agents in parallel</span></div>
+    <div class="tb-track">
+      <div class="tb-bar ai" id="barAI">
+        <span class="tb-bar-label" id="lblAI">✓ Done</span>
+      </div>
+    </div>
+    <div class="tb-time" id="timeAI">—</div>
+  </div>
+  <div class="tb-vs" id="tbVs">
+    AI copilot was <b>~770× faster</b> — giving the RM back <em>3 hours</em> to spend with clients.
+  </div>
+</div>
 
 <div class="wrap">
 
@@ -285,11 +348,71 @@ function runAgent(a, el){
 runAllBtn.onclick = async ()=>{
   runAllBtn.disabled = true;
   runAllBtn.textContent = "Orchestrating…";
+  // kick off time comparison animation immediately
+  showTimeComparison();
   // staggered parallel launch — the "army" moment
   const runs = AGENTS.map((a,i)=> new Promise(r=>setTimeout(()=> runAgent(a, document.getElementById("ag-"+a.id)).then(r), i*450)));
   await Promise.all(runs);
   runAllBtn.textContent = "✓ All agents complete — over to you";
 };
+
+function showTimeComparison(){
+  const box = document.getElementById("timebox");
+  box.classList.add("visible");
+
+  const barH = document.getElementById("barHuman");
+  const barA = document.getElementById("barAI");
+  const lblH = document.getElementById("lblHuman");
+  const lblA = document.getElementById("lblAI");
+  const timeH = document.getElementById("timeHuman");
+  const timeA = document.getElementById("timeAI");
+  const vs    = document.getElementById("tbVs");
+
+  if(reduced){
+    barH.style.width = "100%"; lblH.classList.add("vis"); timeH.classList.add("lit-human");
+    barA.style.width = "100%"; lblA.classList.add("vis");
+    timeA.textContent = "14 s"; timeA.classList.add("lit-ai");
+    vs.classList.add("vis");
+    return;
+  }
+
+  // ── Human bar: crawls to 100% over 6 seconds (feels painfully slow) ──
+  const HUMAN_DURATION = 6000;
+  let hStart = null;
+  function animHuman(ts){
+    if(!hStart) hStart = ts;
+    const pct = Math.min((ts - hStart) / HUMAN_DURATION * 100, 100);
+    barH.style.width = pct + "%";
+    if(pct > 30) lblH.classList.add("vis");
+    timeH.classList.add("lit-human");
+    if(pct < 100) requestAnimationFrame(animHuman);
+  }
+  requestAnimationFrame(animHuman);
+
+  // ── AI bar: rockets to 100% in 0.9 seconds after a 200ms delay ──
+  setTimeout(()=>{
+    barA.style.transition = "width 0.9s cubic-bezier(0.22,1,0.36,1)";
+    barA.style.width = "100%";
+    // tick up the AI time counter 0→14s over 1.4s
+    let aiStart = null;
+    const AI_DISPLAY = 1400;
+    function tickAI(ts){
+      if(!aiStart) aiStart = ts;
+      const elapsed = Math.min(ts - aiStart, AI_DISPLAY);
+      const secs = Math.round(elapsed / AI_DISPLAY * 14);
+      timeA.textContent = secs + " s";
+      timeA.classList.add("lit-ai");
+      if(elapsed < AI_DISPLAY) requestAnimationFrame(tickAI);
+      else{
+        timeA.textContent = "14 s";
+        lblA.classList.add("vis");
+        // show verdict after AI bar lands
+        setTimeout(()=> vs.classList.add("vis"), 500);
+      }
+    }
+    requestAnimationFrame(tickAI);
+  }, 200);
+}
 
 document.getElementById("reset").onclick = ()=>location.reload();
 </script>
